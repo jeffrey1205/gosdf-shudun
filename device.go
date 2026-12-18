@@ -26,6 +26,8 @@ var allSymbols = []string{
 	"SDF_HMACInit",
 	"SDF_HMACUpdate",
 	"SDF_HMACFinal",
+	"SD_DeleteUserKeyPair",
+	"SD_DestroyINKey",
 }
 
 // SymbolStatus 单个厂商符号的绑定结果.

@@ -25,6 +25,49 @@ func checkKEKIndex(index uint32, op string) error {
 	return nil
 }
 
+// DeleteUserKeyPair 删除指定用户密钥对.
+// 索引范围按文档:1~512 为 ECC/SM2(keyType=KeyTypeSM2),513~768 为 RSA(keyType=KeyTypeRSA).
+// 需处于管理态或无访态.
+func (d *Device) DeleteUserKeyPair(index uint32, keyType KeyType) error {
+	const op = "SD_DeleteUserKeyPair"
+	switch keyType {
+	case KeyTypeSM2:
+		if index < 1 || index > 512 {
+			return argErr(op)
+		}
+	case KeyTypeRSA:
+		if index < 513 || index > 768 {
+			return argErr(op)
+		}
+	default:
+		return argErr(op)
+	}
+	dev, fn, err := d.devAndFn(op)
+	if err != nil {
+		return err
+	}
+	if rv := nativeDeleteUserKeyPair(fn, dev, index, uint32(keyType)); rv != 0 {
+		return rvErr(op, rv)
+	}
+	return nil
+}
+
+// DestroyINKey 删除指定内部密钥(索引 1~1024).需处于管理态或无访态.
+func (d *Device) DestroyINKey(index uint32) error {
+	const op = "SD_DestroyINKey"
+	if index < 1 || index > 1024 {
+		return argErr(op)
+	}
+	dev, fn, err := d.devAndFn(op)
+	if err != nil {
+		return err
+	}
+	if rv := nativeDestroyINKey(fn, dev, index); rv != 0 {
+		return rvErr(op, rv)
+	}
+	return nil
+}
+
 // GenerateKEK 生成 KEK(索引 1~512,密钥位长仅 128 或 256).
 // 需处于管理态(或无访态).
 func (d *Device) GenerateKEK(index, bits uint32) error {

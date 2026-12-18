@@ -4,7 +4,7 @@
 
 基于 [`github.com/jeffrey1205/gosdf`](https://github.com/jeffrey1205/gosdf) 的扩展包，封装目标密码卡设备的厂商管理/扩展接口：
 
-- 设备句柄类 `SD_*`：用户管理、设备初始化、KEK 生成/删除、密钥状态查询、密钥备份/恢复、管理员恢复授权
+- 设备句柄类 `SD_*`：用户管理、设备初始化、KEK 生成/删除、用户密钥对/INKEY 删除、密钥状态查询、密钥备份/恢复、管理员恢复授权
 - 会话/密钥句柄类扩展：厂商 HMAC（`SDF_HMACInit/Update/Final`）、厂商扩展 AES（128/256，ECB/CBC）与 CBC-MAC 零 IV 封装
 
 `gosdf` 核心不绑定任何厂商私有接口；本包通过 gosdf 的 `Device.Symbol` 与 `Device/Session/Key.NativeHandle()` 逃生口，在运行时按名解析符号并由包内 cgo 桥按真实原型调用。构建期**不链接**厂商动态库，无密码卡/无驱动也可编译和跑无卡单测。
@@ -159,7 +159,7 @@ pt, err := sess.DecryptAES(key128, shudun.AlgAES128ECB, iv, ct)
 
 | 本包方法 | 厂商符号 | 说明 |
 |---|---|---|
-| `Open(path)` / `Close()` | `SDF_OpenDevice/CloseDevice`(经 gosdf) | 打开厂商动态库并打开设备；绑定 18 个厂商符号，缺失不阻止 Open |
+| `Open(path)` / `Close()` | `SDF_OpenDevice/CloseDevice`(经 gosdf) | 打开厂商动态库并打开设备；绑定 20 个厂商符号，缺失不阻止 Open |
 | `Symbols()` / `MissingSymbols()` | `dlsym` | 查看符号绑定状态，启动时可 fail-fast |
 | `Gosdf()` | — | 返回底层 `*gosdf.Device`，用于标准 SDF 操作 |
 | `EnumUkey()` | `SD_HostEnumUkey` | 枚举 Ukey（序列号、角色标志 0x01~0x03 管理员 / 0x04~0x0a 操作员、名称） |
@@ -179,6 +179,8 @@ pt, err := sess.DecryptAES(key128, shudun.AlgAES128ECB, iv, ct)
 |---|---|---|
 | `GenerateKEK(index,bits)` | `SD_GenerateKEK` | 管理态/无访态；索引 1~512；位长仅 128/256 |
 | `DeleteKEK(index)` | `SD_DeleteKEK` | 管理态/无访态 |
+| `DeleteUserKeyPair(index,keyType)` | `SD_DeleteUserKeyPair` | 管理态/无访态；ECC 索引 1~512（`KeyTypeSM2`），RSA 索引 513~768（`KeyTypeRSA`） |
+| `DestroyINKey(index)` | `SD_DestroyINKey` | 管理态/无访态；INKEY 索引 1~1024 |
 | `GetKeyStatus(keyType)` | `SD_GetKeyStatus` | 管理态或工作态；返回按索引排列的原始字节数组 |
 | `GetKeyNum()` | `SD_GetKeyNum` | 各类密钥数量 |
 | `BackupKeyData()` | `SD_BackupKeyData` | 管理态/无访态；2MiB 起步，`SDR_NOBUFFER` 自动倍增重试，上限 64MiB；输出与厂商管理工具的 `keybk` 文件格式兼容 |
@@ -245,7 +247,7 @@ go test -v ./...
 ```
 abi.h          厂商结构体最小副本(pack(1): UKEYLIST/KEYNUM/DEVICEALLSTATUS)
 abi_test.go    C 结构体尺寸断言
-shim.h/shim.c  18 个厂商符号 + 标准 SDF_Encrypt/Decrypt 的类型化 C 调用桥(接收 dlsym 函数指针)
+shim.h/shim.c  20 个厂商符号 + 标准 SDF_Encrypt/Decrypt 的类型化 C 调用桥(接收 dlsym 函数指针)
 device.go      Open/Close、符号绑定与状态查询
 native.go      cgo 边界与结构体/切片转换
 user.go        SD_Host*/GenerateDeviceKey

@@ -187,6 +187,14 @@ func nativeDecrypt(fn, session, key unsafe.Pointer, alg gosdf.ALGID, iv, data, o
 	return int(outLen), rvOf(rv)
 }
 
+func nativeDeleteUserKeyPair(fn, dev unsafe.Pointer, index, keyType uint32) gosdf.RV {
+	return rvOf(C.shudun_delete_user_key_pair(fn, dev, C.uint32_t(index), C.uint32_t(keyType)))
+}
+
+func nativeDestroyINKey(fn, dev unsafe.Pointer, index uint32) gosdf.RV {
+	return rvOf(C.shudun_destroy_inkey(fn, dev, C.uint32_t(index)))
+}
+
 func nativeHMACFinal(fn, session unsafe.Pointer) ([]byte, gosdf.RV) {
 	out := make([]byte, 64)
 	n := C.uint32_t(len(out))

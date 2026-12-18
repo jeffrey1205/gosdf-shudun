@@ -183,6 +183,21 @@ RV SDF_ImportKeyWithKEK(void *hSessionHandle, uint32_t uiAlgID, uint32_t uiKEKIn
     return SDF_ImportKey(hSessionHandle, pucKey, uiKeyLength, phKeyHandle);
 }
 
+RV SD_DeleteUserKeyPair(void *hDeviceHandle, uint32_t uiIndex, uint32_t uiKeyType)
+{
+    (void)hDeviceHandle;
+    (void)uiIndex;
+    (void)uiKeyType;
+    return SDR_OK;
+}
+
+RV SD_DestroyINKey(void *hDeviceHandle, uint32_t uiIndex)
+{
+    (void)hDeviceHandle;
+    (void)uiIndex;
+    return SDR_OK;
+}
+
 static RV stub_crypt(int encrypt, void *hKeyHandle, uint32_t uiAlgID, unsigned char *pucIV,
                      const unsigned char *pucData, uint32_t uiDataLength,
                      unsigned char *pucOut, uint32_t *puiOutLength)

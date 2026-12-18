@@ -118,8 +118,8 @@ func TestOpenAndSymbols(t *testing.T) {
 		t.Fatal("Gosdf() = nil")
 	}
 	syms := d.Symbols()
-	if len(syms) != 18 {
-		t.Fatalf("Symbols() len = %d, want 18", len(syms))
+	if len(syms) != 20 {
+		t.Fatalf("Symbols() len = %d, want 20", len(syms))
 	}
 	for _, s := range syms {
 		if !s.Present {
@@ -344,6 +344,58 @@ func TestKEKLifecycle(t *testing.T) {
 	}
 	if err := d.DeleteKEK(512); !errors.Is(err, SDR_STATEERR) {
 		t.Errorf("DeleteKEK(out of management) error = %v, want SDR_STATEERR", err)
+	}
+}
+
+func TestDeleteUserKeyPairAndDestroyINKey(t *testing.T) {
+	d := openStub(t)
+
+	for _, tc := range []struct {
+		name string
+		err  error
+	}{
+		{"SM2 index 0", d.DeleteUserKeyPair(0, KeyTypeSM2)},
+		{"SM2 index 513", d.DeleteUserKeyPair(513, KeyTypeSM2)},
+		{"RSA index 512", d.DeleteUserKeyPair(512, KeyTypeRSA)},
+		{"RSA index 769", d.DeleteUserKeyPair(769, KeyTypeRSA)},
+		{"bad key type", d.DeleteUserKeyPair(1, KeyTypeKEK)},
+	} {
+		if !errors.Is(tc.err, gosdf.SDR_INARGERR) {
+			t.Errorf("DeleteUserKeyPair(%s) error = %v, want SDR_INARGERR", tc.name, tc.err)
+		}
+	}
+	if err := d.DeleteUserKeyPair(1, KeyTypeSM2); err != nil {
+		t.Errorf("DeleteUserKeyPair(SM2 1) error = %v", err)
+	}
+	if err := d.DeleteUserKeyPair(512, KeyTypeSM2); err != nil {
+		t.Errorf("DeleteUserKeyPair(SM2 512) error = %v", err)
+	}
+	if err := d.DeleteUserKeyPair(513, KeyTypeRSA); err != nil {
+		t.Errorf("DeleteUserKeyPair(RSA 513) error = %v", err)
+	}
+	if err := d.DeleteUserKeyPair(768, KeyTypeRSA); err != nil {
+		t.Errorf("DeleteUserKeyPair(RSA 768) error = %v", err)
+	}
+	if err := d.DestroyINKey(0); !errors.Is(err, gosdf.SDR_INARGERR) {
+		t.Errorf("DestroyINKey(0) error = %v, want SDR_INARGERR", err)
+	}
+	if err := d.DestroyINKey(1025); !errors.Is(err, gosdf.SDR_INARGERR) {
+		t.Errorf("DestroyINKey(1025) error = %v, want SDR_INARGERR", err)
+	}
+	if err := d.DestroyINKey(1); err != nil {
+		t.Errorf("DestroyINKey(1) error = %v", err)
+	}
+	if err := d.DestroyINKey(1024); err != nil {
+		t.Errorf("DestroyINKey(1024) error = %v", err)
+	}
+	if err := d.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if err := d.DeleteUserKeyPair(1, KeyTypeSM2); !errors.Is(err, gosdf.SDR_NOTSUPPORT) {
+		t.Errorf("DeleteUserKeyPair after Close error = %v, want SDR_NOTSUPPORT", err)
+	}
+	if err := d.DestroyINKey(1); !errors.Is(err, gosdf.SDR_NOTSUPPORT) {
+		t.Errorf("DestroyINKey after Close error = %v, want SDR_NOTSUPPORT", err)
 	}
 }
 

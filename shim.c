@@ -29,6 +29,8 @@ SHUDUN_FN(uint32_t, fn_hmac_update)(void *, unsigned char *, uint32_t);
 SHUDUN_FN(uint32_t, fn_hmac_final)(void *, unsigned char *, uint32_t *);
 SHUDUN_FN(uint32_t, fn_crypt)(void *, void *, uint32_t, unsigned char *,
                               unsigned char *, uint32_t, unsigned char *, uint32_t *);
+SHUDUN_FN(uint32_t, fn_delete_user_key_pair)(void *, uint32_t, uint32_t);
+SHUDUN_FN(uint32_t, fn_destroy_inkey)(void *, uint32_t);
 
 uint32_t shudun_host_enum_ukey(void *fn, void *dev, UKEYLIST *list, uint32_t *count)
 {
@@ -142,4 +144,14 @@ uint32_t shudun_decrypt(void *fn, void *session, void *key, uint32_t alg,
                         unsigned char *out, uint32_t *out_len)
 {
     return ((fn_crypt)fn)(session, key, alg, iv, (unsigned char *)data, data_len, out, out_len);
+}
+
+uint32_t shudun_delete_user_key_pair(void *fn, void *dev, uint32_t index, uint32_t key_type)
+{
+    return ((fn_delete_user_key_pair)fn)(dev, index, key_type);
+}
+
+uint32_t shudun_destroy_inkey(void *fn, void *dev, uint32_t index)
+{
+    return ((fn_destroy_inkey)fn)(dev, index);
 }

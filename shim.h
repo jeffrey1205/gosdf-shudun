@@ -37,6 +37,8 @@ uint32_t shudun_recover_authorize_cancel(void *fn, void *dev);
 uint32_t shudun_hmac_init(void *fn, void *session, void *key, uint32_t alg);
 uint32_t shudun_hmac_update(void *fn, void *session, const unsigned char *data, uint32_t len);
 uint32_t shudun_hmac_final(void *fn, void *session, unsigned char *mac, uint32_t *len);
+uint32_t shudun_delete_user_key_pair(void *fn, void *dev, uint32_t index, uint32_t key_type);
+uint32_t shudun_destroy_inkey(void *fn, void *dev, uint32_t index);
 uint32_t shudun_encrypt(void *fn, void *session, void *key, uint32_t alg,
                         unsigned char *iv, const unsigned char *data, uint32_t data_len,
                         unsigned char *out, uint32_t *out_len);
