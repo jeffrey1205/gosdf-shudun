@@ -1,6 +1,6 @@
 package shudun
 
-// 数盾 PCI-E 密码卡厂商管理/扩展接口的 Go 侧类型.
+// 目标密码卡设备厂商管理/扩展接口的 Go 侧类型.
 // DevStatus 数值:0=出厂态,1=初装态,2=就绪态,3=工作态,4=管理态,5=无访态,6=结束.
 
 type DevStatus uint8

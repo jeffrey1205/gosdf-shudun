@@ -2,7 +2,7 @@ package shudun
 
 import "github.com/jeffrey1205/gosdf"
 
-// 数盾厂商扩展 AES 算法标识(sdcrypto.h;GM/T 0006 未定义 AES,属厂商自实现)。
+// 厂商扩展 AES 算法标识(GM/T 0006 未定义 AES,属厂商自实现)。
 // 厂商库未启用 AES192;AES128/AES256 支持 ECB/CBC 两种模式。
 const (
 	AlgAES128ECB gosdf.ALGID = 0x00004001

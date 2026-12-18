@@ -7,7 +7,7 @@ import (
 )
 
 // 厂商在标准错误码(SDR_BASE+0x01~0x1F)之外扩展的错误码,
-// 取自数盾 sdcrypto.h.与 gosdf.RV 兼容,可直接 errors.Is 判断.
+// 取自厂商扩展错误码定义.与 gosdf.RV 兼容,可直接 errors.Is 判断.
 const (
 	SDR_PRKRELEASERERR gosdf.RV = gosdf.SDR_BASE + 0x00000020
 	SDR_DATALENERR     gosdf.RV = gosdf.SDR_BASE + 0x00000021

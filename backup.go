@@ -7,12 +7,12 @@ import (
 )
 
 const (
-	backupInitialBuf = 2 << 20 // 与厂商 managetool 初始分配一致
+	backupInitialBuf = 2 << 20 // 与厂商管理工具初始分配一致
 	backupMaxBuf     = 64 << 20
 )
 
 // BackupKeyData 备份密钥数据(需管理态/无访态).
-// 返回厂商原始备份字节流(可与厂商 managetool 生成的 keybk 文件互操作).
+// 返回厂商原始备份字节流(可与厂商管理工具生成的 keybk 文件互操作).
 // 初始缓冲 2MiB,遇到 SDR_NOBUFFER 自动倍增重试(上限 64MiB).
 func (d *Device) BackupKeyData() ([]byte, error) {
 	const op = "SD_BackupKeyData"
@@ -43,7 +43,7 @@ func (d *Device) BackupKeyData() ([]byte, error) {
 }
 
 // RecoveryKeyData 恢复密钥数据(需管理态/无访态,且卡内不存在待恢复的密钥).
-// data 为 BackupKeyData/managetool keybk 的原始字节流.
+// data 为 BackupKeyData/管理工具 keybk 的原始字节流.
 func (d *Device) RecoveryKeyData(data []byte) error {
 	const op = "SD_RecoveryKeyData"
 	if len(data) == 0 || uint64(len(data)) > math.MaxUint32 {

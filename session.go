@@ -2,7 +2,7 @@ package shudun
 
 import "github.com/jeffrey1205/gosdf"
 
-// AlgHMACSM3 数盾厂商 HMAC 算法标识(SGD_HMAC_SM3 = 0x00100001,见 sdcrypto.h).
+// AlgHMACSM3 厂商 HMAC 算法标识(SGD_HMAC_SM3 = 0x00100001).
 // 注意:与 gosdf 的 SGD_SM3_HMAC(0x00000008) 不同,厂商要求原样下发该值,
 // 不能用 gosdf.Key.HMAC/NewHMAC(它们会校验 0x08/0x10 并映射为杂凑标识 0x01/0x04).
 const AlgHMACSM3 uint32 = 0x00100001

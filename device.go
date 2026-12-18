@@ -34,7 +34,7 @@ type SymbolStatus struct {
 	Present bool
 }
 
-// Device 数盾 PCI-E 密码卡扩展句柄(包装 gosdf.Device).
+// Device 目标密码卡设备扩展句柄(包装 gosdf.Device).
 // 与 gosdf 一致不保证并发安全,禁止多线程共用.
 type Device struct {
 	g      *gosdf.Device

@@ -10,7 +10,7 @@ extern "C" {
 #endif
 
 /* 每个桥接函数接收 dlsym 得到的原始函数指针 fn 与类型化参数,
- * 按数盾 sdcrypto.h 的真实原型调用;构建期不链接厂商动态库。 */
+ * 按目标设备扩展接口的真实原型调用;构建期不链接厂商动态库。 */
 
 uint32_t shudun_host_enum_ukey(void *fn, void *dev, UKEYLIST *list, uint32_t *count);
 uint32_t shudun_host_user_add(void *fn, void *dev, const unsigned char *serial,

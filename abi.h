@@ -3,7 +3,7 @@
 
 #include <stdint.h>
 
-/* 仅复刻本模块用到的数盾 PCI-E 密码卡 SDK(sdcrypto.h)结构体与布局,
+/* 仅复刻本模块用到的设备扩展接口结构体与布局,
  * 与厂商头文件保持 #pragma pack(1) 一致;避免整份再分发厂商头文件。 */
 
 #pragma pack(1)

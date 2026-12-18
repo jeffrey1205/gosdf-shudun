@@ -1,8 +1,8 @@
-# gosdf-shudun — 数盾 PCI-E 密码卡厂商接口扩展包
+# gosdf-shudun — 密码卡厂商接口扩展包
 
 `github.com/jeffrey1205/gosdf-shudun`
 
-基于 [`github.com/jeffrey1205/gosdf`](https://github.com/jeffrey1205/gosdf) 的扩展包，封装数盾科技 PCI-E 密码卡（SJK1750-G / PEM101，`sdcrypto.h` + `libsdlccmcrypto.so`）的厂商管理/扩展接口：
+基于 [`github.com/jeffrey1205/gosdf`](https://github.com/jeffrey1205/gosdf) 的扩展包，封装目标密码卡设备的厂商管理/扩展接口：
 
 - 设备句柄类 `SD_*`：用户管理、设备初始化、KEK 生成/删除、密钥状态查询、密钥备份/恢复、管理员恢复授权
 - 会话/密钥句柄类扩展：厂商 HMAC（`SDF_HMACInit/Update/Final`）、厂商扩展 AES（128/256，ECB/CBC）与 CBC-MAC 零 IV 封装
@@ -18,7 +18,7 @@ go get github.com/jeffrey1205/gosdf-shudun
 ## 快速上手
 
 ```go
-dev, err := shudun.Open("/path/to/libsdlccmcrypto.so")
+dev, err := shudun.Open("/path/to/libvendor_sdf.so")
 if err != nil {
     log.Fatal(err)
 }
@@ -130,7 +130,7 @@ mac3, err := shudun.CBCMACM3(key, gosdf.SM4_MAC, data) // ISO9797-M3 填充后 C
 
 ### AES（厂商扩展）
 
-GM/T 0006 未定义 AES 算法标识，本卡使用 `sdcrypto.h` 中的厂商自定义标识（AES192 未启用）：
+GM/T 0006 未定义 AES 算法标识，本卡使用厂商自定义算法标识（AES192 未启用）：
 
 | 常量 | 值 | 说明 |
 |---|---|---|
@@ -181,7 +181,7 @@ pt, err := sess.DecryptAES(key128, shudun.AlgAES128ECB, iv, ct)
 | `DeleteKEK(index)` | `SD_DeleteKEK` | 管理态/无访态 |
 | `GetKeyStatus(keyType)` | `SD_GetKeyStatus` | 管理态或工作态；返回按索引排列的原始字节数组 |
 | `GetKeyNum()` | `SD_GetKeyNum` | 各类密钥数量 |
-| `BackupKeyData()` | `SD_BackupKeyData` | 管理态/无访态；2MiB 起步，`SDR_NOBUFFER` 自动倍增重试，上限 64MiB；输出与厂商 `managetool` 的 `keybk` 文件兼容 |
+| `BackupKeyData()` | `SD_BackupKeyData` | 管理态/无访态；2MiB 起步，`SDR_NOBUFFER` 自动倍增重试，上限 64MiB；输出与厂商管理工具的 `keybk` 文件格式兼容 |
 | `RecoveryKeyData(data)` | `SD_RecoveryKeyData` | 管理态/无访态，且卡内不存在待恢复的密钥 |
 | `RecoverAuthorize(serial,pwd)` | `SD_HostAdministratorRecoverAuthorize` | 单次授权，返回累计已授权管理员数；要求初装态或管理态 |
 | `CompleteRecoverAuthorize(a,b)` | 同上 ×2 | 校验授权管理员数=2 |
@@ -189,7 +189,7 @@ pt, err := sess.DecryptAES(key128, shudun.AlgAES128ECB, iv, ct)
 
 `KeyType` 取值按头文件宏定义与接口文档：`KeyTypeSession=1`（会话密钥）、`KeyTypeKEK=2`、`KeyTypeINKey=3`、`KeyTypeSM2=4`、`KeyTypeRSA=5`（厂商头文件函数注释里的 2/3/4/5 顺序有误）。
 
-`GetKeyStatus` 返回长度：会话密钥 4096、KEK 512、INKEY 1024、SM2 512、RSA 256 字节（每索引 1 字节；编码见厂商手册，例如 KEK 字节值 N 表示 `N*8` 字节长度）。厂商接口无输出长度参数，本包内部使用 8KiB 缓冲防止越界；`managetool` 的 1KiB 栈缓冲不要照抄。
+`GetKeyStatus` 返回长度：会话密钥 4096、KEK 512、INKEY 1024、SM2 512、RSA 256 字节（每索引 1 字节；例如 KEK 字节值 N 为密钥字节数，位长为 `N*8`）。厂商接口无输出长度参数，本包内部使用 8KiB 缓冲防止越界。
 
 ### 会话与扩展算法
 
@@ -227,9 +227,8 @@ if errors.Is(err, shudun.SDR_USERAUTH) { /* 用户认证失败 */ }
 
 ## 部署条件
 
-- 厂商动态库 `libsdlccmcrypto.so` 依赖 `libSKFInterface.so`（两者需在加载路径中，库内无 RPATH；可放 `/usr/local/lib` 并 `ldconfig`，或设置 `LD_LIBRARY_PATH`）。缺依赖时 `gosdf.Open` 返回 `SDR_OPENDEVICE`。
-- PCI-E 密码卡需以 root 加载内核驱动 `SDPCIE_lccm.ko`（`insmod`），主机重启后需重新加载；管理工具 `managetool` 可用于对照验证。
-- 库本身加载失败/无硬件时，`Open` 返回错误；无卡单测使用包内 C 桩，不需要厂商动态库。
+- 厂商动态库可能依赖同目录辅助运行库，需保证在加载路径中（或设置 `LD_LIBRARY_PATH`）。缺依赖时 `gosdf.Open` 返回 `SDR_OPENDEVICE`。
+- 设备驱动需按厂商说明加载；库本身加载失败/无硬件时，`Open` 返回错误；无卡单测使用包内 C 桩，不需要厂商动态库。
 
 ## 测试
 

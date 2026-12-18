@@ -4,7 +4,7 @@ const (
 	kekIndexMin = 1
 	kekIndexMax = 512
 
-	// 查询密钥状态的输出缓冲:厂商接口无长度参数,managetool 栈缓冲偏小存在越界隐患,
+	// 查询密钥状态的输出缓冲:厂商接口无长度参数,小栈缓冲存在越界隐患,
 	// 这里按最大索引数(会话密钥 4096)之上一档预留 8KiB.
 	keyStatusBufSize = 8192
 )
