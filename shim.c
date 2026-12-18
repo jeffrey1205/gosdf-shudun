@@ -27,6 +27,8 @@ SHUDUN_FN(uint32_t, fn_authorize)(void *, unsigned char *, unsigned char *, uint
 SHUDUN_FN(uint32_t, fn_hmac_init)(void *, void *, uint32_t);
 SHUDUN_FN(uint32_t, fn_hmac_update)(void *, unsigned char *, uint32_t);
 SHUDUN_FN(uint32_t, fn_hmac_final)(void *, unsigned char *, uint32_t *);
+SHUDUN_FN(uint32_t, fn_crypt)(void *, void *, uint32_t, unsigned char *,
+                              unsigned char *, uint32_t, unsigned char *, uint32_t *);
 
 uint32_t shudun_host_enum_ukey(void *fn, void *dev, UKEYLIST *list, uint32_t *count)
 {
@@ -126,4 +128,18 @@ uint32_t shudun_hmac_update(void *fn, void *session, const unsigned char *data, 
 uint32_t shudun_hmac_final(void *fn, void *session, unsigned char *mac, uint32_t *len)
 {
     return ((fn_hmac_final)fn)(session, mac, len);
+}
+
+uint32_t shudun_encrypt(void *fn, void *session, void *key, uint32_t alg,
+                        unsigned char *iv, const unsigned char *data, uint32_t data_len,
+                        unsigned char *out, uint32_t *out_len)
+{
+    return ((fn_crypt)fn)(session, key, alg, iv, (unsigned char *)data, data_len, out, out_len);
+}
+
+uint32_t shudun_decrypt(void *fn, void *session, void *key, uint32_t alg,
+                        unsigned char *iv, const unsigned char *data, uint32_t data_len,
+                        unsigned char *out, uint32_t *out_len)
+{
+    return ((fn_crypt)fn)(session, key, alg, iv, (unsigned char *)data, data_len, out, out_len);
 }

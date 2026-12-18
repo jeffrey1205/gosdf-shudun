@@ -25,6 +25,7 @@
 #define SDR_INARGERR (SDR_BASE + 0x0000001Du)
 #define SDR_OUTARGERR (SDR_BASE + 0x0000001Eu)
 #define SDR_ALGNOTSUPPORT (SDR_BASE + 0x00000009u)
+#define SDR_ALGMODNOTSUPPORT (SDR_BASE + 0x0000000Au)
 #define SDR_PARDENY (SDR_BASE + 0x00000007u)
 #define SDR_USERAUTH (SDR_BASE + 0x00000028u)
 #define SDR_STATEERR (SDR_BASE + 0x00000025u)
@@ -150,6 +151,98 @@ RV SDF_DestroyKey(void *hSessionHandle, void *hKeyHandle)
     (void)hSessionHandle;
     free(hKeyHandle);
     return SDR_OK;
+}
+
+/* ---------- 厂商扩展 AES / KEK 包装(确定性桩,仅验证调用桥与 IV 复制) ---------- */
+
+RV SDF_GenerateKeyWithKEK(void *hSessionHandle, uint32_t uiKeyBits, uint32_t uiAlgID,
+                          uint32_t uiKEKIndex, unsigned char *pucKey,
+                          uint32_t *puiKeyLength, void **phKeyHandle)
+{
+    uint32_t len;
+    uint32_t i;
+    (void)uiAlgID;
+    if (pucKey == NULL || puiKeyLength == NULL || phKeyHandle == NULL)
+        return SDR_INARGERR;
+    if (uiKeyBits != 128 && uiKeyBits != 256)
+        return SDR_INARGERR;
+    len = uiKeyBits / 8;
+    if (*puiKeyLength < len)
+        return SDR_OUTARGERR;
+    for (i = 0; i < len; i++)
+        pucKey[i] = (unsigned char)((uiKEKIndex * 37u + i * 13u + 5u) & 0xffu);
+    *puiKeyLength = len;
+    return SDF_ImportKey(hSessionHandle, pucKey, len, phKeyHandle);
+}
+
+RV SDF_ImportKeyWithKEK(void *hSessionHandle, uint32_t uiAlgID, uint32_t uiKEKIndex,
+                        unsigned char *pucKey, uint32_t uiKeyLength, void **phKeyHandle)
+{
+    (void)uiAlgID;
+    (void)uiKEKIndex;
+    return SDF_ImportKey(hSessionHandle, pucKey, uiKeyLength, phKeyHandle);
+}
+
+static RV stub_crypt(int encrypt, void *hKeyHandle, uint32_t uiAlgID, unsigned char *pucIV,
+                     const unsigned char *pucData, uint32_t uiDataLength,
+                     unsigned char *pucOut, uint32_t *puiOutLength)
+{
+    stub_key_t *k = (stub_key_t *)hKeyHandle;
+    uint32_t base = uiAlgID & 0xffffff00u;
+    uint32_t mode = uiAlgID & 0xffu;
+    unsigned char prev[16];
+    unsigned char next[16];
+    uint32_t off;
+    int i;
+    if (k == NULL || pucData == NULL || pucOut == NULL || puiOutLength == NULL)
+        return SDR_INARGERR;
+    if (base != 0x4000u && base != 0x10000u)
+        return SDR_ALGNOTSUPPORT;
+    if (mode != 1u && mode != 2u)
+        return SDR_ALGMODNOTSUPPORT;
+    if (uiDataLength == 0 || uiDataLength % 16u != 0)
+        return SDR_INARGERR;
+    if (*puiOutLength < uiDataLength)
+        return SDR_OUTARGERR;
+    if (mode == 2u && pucIV != NULL)
+        memcpy(prev, pucIV, 16);
+    else
+        memset(prev, 0, 16);
+    for (off = 0; off < uiDataLength; off += 16) {
+        if (mode == 2u)
+            memcpy(next, pucData + off, 16);
+        for (i = 0; i < 16; i++) {
+            unsigned char kk = k->key[(off + (uint32_t)i) % (k->len ? k->len : 1u)];
+            unsigned char x = pucData[off + (uint32_t)i] ^ kk;
+            if (mode == 2u)
+                x ^= prev[i];
+            pucOut[off + (uint32_t)i] = x;
+        }
+        if (mode == 2u)
+            memcpy(prev, encrypt ? pucOut + off : next, 16);
+    }
+    if (mode == 2u && pucIV != NULL)
+        memcpy(pucIV, prev, 16); /* 模拟厂商把链值写回 pucIV[in|out] */
+    *puiOutLength = uiDataLength;
+    return SDR_OK;
+}
+
+RV SDF_Encrypt(void *hSessionHandle, void *hKeyHandle, uint32_t uiAlgID,
+               unsigned char *pucIV, unsigned char *pucData, uint32_t uiDataLength,
+               unsigned char *pucEncData, uint32_t *puiEncDataLength)
+{
+    (void)hSessionHandle;
+    return stub_crypt(1, hKeyHandle, uiAlgID, pucIV, pucData, uiDataLength,
+                      pucEncData, puiEncDataLength);
+}
+
+RV SDF_Decrypt(void *hSessionHandle, void *hKeyHandle, uint32_t uiAlgID,
+               unsigned char *pucIV, unsigned char *pucEncData, uint32_t uiEncDataLength,
+               unsigned char *pucData, uint32_t *puiDataLength)
+{
+    (void)hSessionHandle;
+    return stub_crypt(0, hKeyHandle, uiAlgID, pucIV, pucEncData, uiEncDataLength,
+                      pucData, puiDataLength);
 }
 
 /* ---------- 用户管理 ---------- */

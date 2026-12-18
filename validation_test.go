@@ -15,6 +15,12 @@ func TestConstantsAndTypes(t *testing.T) {
 	if MaxCBCMACDataLen != 16*1024 {
 		t.Errorf("MaxCBCMACDataLen = %d, want 16384", MaxCBCMACDataLen)
 	}
+	if AlgAES128ECB != 0x00004001 || AlgAES128CBC != 0x00004002 ||
+		AlgAES256ECB != 0x00010001 || AlgAES256CBC != 0x00010002 {
+		t.Errorf("AES alg constants changed: %#x %#x %#x %#x",
+			uint32(AlgAES128ECB), uint32(AlgAES128CBC),
+			uint32(AlgAES256ECB), uint32(AlgAES256CBC))
+	}
 	if KeyTypeSession != 1 || KeyTypeKEK != 2 || KeyTypeINKey != 3 || KeyTypeSM2 != 4 || KeyTypeRSA != 5 {
 		t.Errorf("KeyType values changed: %d %d %d %d %d",
 			KeyTypeSession, KeyTypeKEK, KeyTypeINKey, KeyTypeSM2, KeyTypeRSA)

@@ -5,7 +5,7 @@
 基于 [`github.com/jeffrey1205/gosdf`](https://github.com/jeffrey1205/gosdf) 的扩展包，封装数盾科技 PCI-E 密码卡（SJK1750-G / PEM101，`sdcrypto.h` + `libsdlccmcrypto.so`）的厂商管理/扩展接口：
 
 - 设备句柄类 `SD_*`：用户管理、设备初始化、KEK 生成/删除、密钥状态查询、密钥备份/恢复、管理员恢复授权
-- 会话/密钥句柄类扩展：厂商 HMAC（`SDF_HMACInit/Update/Final`）与 CBC-MAC 零 IV 封装
+- 会话/密钥句柄类扩展：厂商 HMAC（`SDF_HMACInit/Update/Final`）、厂商扩展 AES（128/256，ECB/CBC）与 CBC-MAC 零 IV 封装
 
 `gosdf` 核心不绑定任何厂商私有接口；本包通过 gosdf 的 `Device.Symbol` 与 `Device/Session/Key.NativeHandle()` 逃生口，在运行时按名解析符号并由包内 cgo 桥按真实原型调用。构建期**不链接**厂商动态库，无密码卡/无驱动也可编译和跑无卡单测。
 
@@ -128,13 +128,38 @@ mac3, err := shudun.CBCMACM3(key, gosdf.SM4_MAC, data) // ISO9797-M3 填充后 C
 - `CBCMACM3` 填充后长度会增加（至多两个分组），如有需要由调用方再确认填充后总长。
 - 厂商 `.so` 未导出 `SDF_CalculateMACInit/Update/Final`，gosdf 的多步 `NewMAC` 在本卡上不可用；多块链式需自行按 IV 语义拆分（本包未封装）。
 
+### AES（厂商扩展）
+
+GM/T 0006 未定义 AES 算法标识，本卡使用 `sdcrypto.h` 中的厂商自定义标识（AES192 未启用）：
+
+| 常量 | 值 | 说明 |
+|---|---|---|
+| `AlgAES128ECB` | `0x00004001` | AES-128 电码本模式 |
+| `AlgAES128CBC` | `0x00004002` | AES-128 CBC 模式 |
+| `AlgAES256ECB` | `0x00010001` | AES-256 电码本模式 |
+| `AlgAES256CBC` | `0x00010002` | AES-256 CBC 模式 |
+
+gosdf 的 `ALGID.BlockSize` 不识别这些厂商标识，因此加密解密需走本包封装：
+
+```go
+key128, err := sess.Gosdf().ImportKey(raw16)
+key256, err := sess.ImportKeyWithKEK(1, shudun.AlgAES256ECB, wrapped)
+
+ct, err := sess.EncryptAES(key128, shudun.AlgAES128ECB, iv, plain)
+pt, err := sess.DecryptAES(key128, shudun.AlgAES128ECB, iv, ct)
+```
+
+- 不填充：数据长度必须是 16 字节的倍数；`iv==nil` 视为 16 字节全零块，传入 IV 总会被复制，不改写调用方缓冲。
+- KEK 包装算法须与设备内 KEK 位长匹配：128 位 KEK（如 `GetKeyStatus(KeyTypeKEK)` 对应字节 `0x10`）可用 `SM4_ECB` 或 `AlgAES128ECB`；256 位 KEK（字节 `0x20`）只能用 `AlgAES256ECB`。
+- `Session.GenerateKeyWithKEK` / `ImportKeyWithKEK` 透传厂商算法标识，支持直接传 `AlgAES*`。
+
 ## 接口清单
 
 ### 设备/用户管理（设备句柄）
 
 | 本包方法 | 厂商符号 | 说明 |
 |---|---|---|
-| `Open(path)` / `Close()` | `SDF_OpenDevice/CloseDevice`(经 gosdf) | 打开厂商动态库并打开设备；绑定 18 个符号，缺失不阻止 Open |
+| `Open(path)` / `Close()` | `SDF_OpenDevice/CloseDevice`(经 gosdf) | 打开厂商动态库并打开设备；绑定 18 个厂商符号，缺失不阻止 Open |
 | `Symbols()` / `MissingSymbols()` | `dlsym` | 查看符号绑定状态，启动时可 fail-fast |
 | `Gosdf()` | — | 返回底层 `*gosdf.Device`，用于标准 SDF 操作 |
 | `EnumUkey()` | `SD_HostEnumUkey` | 枚举 Ukey（序列号、角色标志 0x01~0x03 管理员 / 0x04~0x0a 操作员、名称） |
@@ -173,6 +198,8 @@ mac3, err := shudun.CBCMACM3(key, gosdf.SM4_MAC, data) // ISO9797-M3 填充后 C
 | `NewSession()` / `Session.Close()` | `SDF_OpenSession/CloseSession`(经 gosdf) | 打开/关闭会话 |
 | `Session.Gosdf()` | — | 底层 `*gosdf.Session`（`ImportKey` 等） |
 | `NewHMAC(key,alg)` / `Session.HMAC(...)` | `SDF_HMACInit/Update/Final` | `alg` 通常传 `AlgHMACSM3=0x00100001`；`Update` 自动按 16KiB 分块 |
+| `EncryptAES` / `DecryptAES` | `SDF_Encrypt/Decrypt`(经 gosdf `Device.Symbol`) | 厂商 AES-128/256，ECB/CBC，不填充；IV 自动复制 |
+| `GenerateKeyWithKEK` / `ImportKeyWithKEK` | `SDF_GenerateKeyWithKEK/ImportKeyWithKEK`(经 gosdf) | 透传 `AlgAES*` 等厂商算法标识 |
 | `CBCMAC(key,alg,data)` / `CBCMACM3(...)` | `SDF_CalculateMAC`(经 gosdf) | 固定全零 IV；校验数据 ≤16KiB |
 
 HMAC 生命周期：`Key.Destroy()` 后 `NewHMAC` 返回包装 `SDR_KEYNOTEXIST` 的错误；会话关闭后 `Update/Final` 返回包装 `SDR_NOTSUPPORT` 的错误；`Final` 成功后再调用 `Update/Final` 返回 `SDR_STEPERR`。同一 `Session` 上不要交叉执行多个多步运算。
@@ -196,7 +223,7 @@ if errors.Is(err, shudun.SDR_USERAUTH) { /* 用户认证失败 */ }
 - 进入管理态需要 **两个不同管理员** 各登录一次；单管理员不会被拒绝但不会进入管理态，`LoginManagement` 会校验 `adminCount==2`。
 - 异卡恢复流程：目标卡出厂态先 `GenerateDeviceKey` 进初装态 → `CompleteRecoverAuthorize`（源卡两个管理员 Ukey）→（如需同时恢复用户信息，先 `SD_RecoveryUserData`；本包未封装）→ 两个管理员登录进管理态 → `RecoveryKeyData` → `RecoverAuthorizeCancel`。
 - 与 gosdf 相同，`Device`/`Session` 不做并发保护，禁止多线程共用；备份/恢复文件为敏感数据，请自行安全存储。
-- 未纳入本包（后续按需扩展）：`EnvelopedECCKey` 相关导入密钥对接口、`SD_BackupUserData/RecoveryUserData/BackupAllData/RecoveryAllData`、`SD_SetNoVisitState/SetIsVisitState`、产线/驱动类接口、AES/DES/3DES 算法、其余标准或私有 `SDF_*`。
+- 未纳入本包（后续按需扩展）：`EnvelopedECCKey` 相关导入密钥对接口、`SD_BackupUserData/RecoveryUserData/BackupAllData/RecoveryAllData`、`SD_SetNoVisitState/SetIsVisitState`、产线/驱动类接口、DES/3DES 算法、其余标准或私有 `SDF_*`。
 
 ## 部署条件
 
@@ -210,7 +237,7 @@ if errors.Is(err, shudun.SDR_USERAUTH) { /* 用户认证失败 */ }
 go test -v ./...
 ```
 
-- `cc` 可用时自动把 `testdata/shudun_stub.c` 编译为临时动态库并运行端到端桩测试（状态机、用户/KEK、备份自动扩容、恢复授权、HMAC 分块与算法常量校验、缺 HMAC 符号变体、CBC-MAC）。
+- `cc` 可用时自动把 `testdata/shudun_stub.c` 编译为临时动态库并运行端到端桩测试（状态机、用户/KEK、备份自动扩容、恢复授权、HMAC 分块与算法常量校验、缺 HMAC 符号变体、CBC-MAC、厂商 AES 调用桥与 IV 复制）。
 - `cc` 不可用时相关测试自动 Skip；`TestABILayout` 与纯 Go 校验测试始终运行。
 - 桩测试覆盖的是调用序列与 ABI 镜像，不替代真机验证；真机上仍需确认：`GetKeyStatus` 实际写入字节数、恢复流程状态切换顺序、备份不足返回码、HMAC 空消息行为等。
 
@@ -219,7 +246,7 @@ go test -v ./...
 ```
 abi.h          厂商结构体最小副本(pack(1): UKEYLIST/KEYNUM/DEVICEALLSTATUS)
 abi_test.go    C 结构体尺寸断言
-shim.h/shim.c  18 个厂商符号的类型化 C 调用桥(接收 dlsym 函数指针)
+shim.h/shim.c  18 个厂商符号 + 标准 SDF_Encrypt/Decrypt 的类型化 C 调用桥(接收 dlsym 函数指针)
 device.go      Open/Close、符号绑定与状态查询
 native.go      cgo 边界与结构体/切片转换
 user.go        SD_Host*/GenerateDeviceKey
@@ -227,6 +254,7 @@ keymgr.go      SD_GenerateKEK/DeleteKEK/GetKeyStatus/GetKeyNum
 backup.go      SD_BackupKeyData/RecoveryKeyData
 authorize.go   SD_HostAdministratorRecoverAuthorize*
 session.go     Session 包装与 HMACer(AlgHMACSM3)
+aes.go         厂商扩展 AES 常量、EncryptAES/DecryptAES 与 KEK 包装透传
 mac.go         CBCMAC/CBCMACM3 长度校验薄封装
 types.go       状态/角色/密钥类型/UkeyInfo/KeyNum/DeviceAllStatus
 errors.go      厂商扩展错误码与错误包装

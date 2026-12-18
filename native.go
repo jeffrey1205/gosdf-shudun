@@ -173,6 +173,20 @@ func nativeHMACUpdate(fn, session unsafe.Pointer, data []byte) gosdf.RV {
 	return rvOf(C.shudun_hmac_update(fn, session, bytePtr(data), C.uint32_t(len(data))))
 }
 
+func nativeEncrypt(fn, session, key unsafe.Pointer, alg gosdf.ALGID, iv, data, out []byte) (int, gosdf.RV) {
+	outLen := C.uint32_t(len(out))
+	rv := C.shudun_encrypt(fn, session, key, C.uint32_t(alg),
+		bytePtr(iv), bytePtr(data), C.uint32_t(len(data)), bytePtr(out), &outLen)
+	return int(outLen), rvOf(rv)
+}
+
+func nativeDecrypt(fn, session, key unsafe.Pointer, alg gosdf.ALGID, iv, data, out []byte) (int, gosdf.RV) {
+	outLen := C.uint32_t(len(out))
+	rv := C.shudun_decrypt(fn, session, key, C.uint32_t(alg),
+		bytePtr(iv), bytePtr(data), C.uint32_t(len(data)), bytePtr(out), &outLen)
+	return int(outLen), rvOf(rv)
+}
+
 func nativeHMACFinal(fn, session unsafe.Pointer) ([]byte, gosdf.RV) {
 	out := make([]byte, 64)
 	n := C.uint32_t(len(out))

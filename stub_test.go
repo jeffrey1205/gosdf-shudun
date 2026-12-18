@@ -572,6 +572,121 @@ func TestMissingHMACSymbols(t *testing.T) {
 	}
 }
 
+func TestAES(t *testing.T) {
+	d := openStub(t)
+	sess, err := d.NewSession()
+	if err != nil {
+		t.Fatalf("NewSession: %v", err)
+	}
+	t.Cleanup(func() { sess.Close() })
+
+	key16, err := sess.Gosdf().ImportKey(bytes.Repeat([]byte{0x11}, 16))
+	if err != nil {
+		t.Fatalf("ImportKey(16): %v", err)
+	}
+	t.Cleanup(func() { key16.Destroy() })
+	key32, err := sess.Gosdf().ImportKey(bytes.Repeat([]byte{0x22}, 32))
+	if err != nil {
+		t.Fatalf("ImportKey(32): %v", err)
+	}
+	t.Cleanup(func() { key32.Destroy() })
+
+	iv0 := bytes.Repeat([]byte{0x33}, 16)
+	plain := make([]byte, 32)
+	for i := range plain {
+		plain[i] = byte(i + 1)
+	}
+	cases := []struct {
+		name string
+		key  *gosdf.Key
+		alg  gosdf.ALGID
+	}{
+		{"AES128_ECB", key16, AlgAES128ECB},
+		{"AES128_CBC", key16, AlgAES128CBC},
+		{"AES256_ECB", key32, AlgAES256ECB},
+		{"AES256_CBC", key32, AlgAES256CBC},
+	}
+	for _, tc := range cases {
+		iv := append([]byte(nil), iv0...)
+		ct, err := sess.EncryptAES(tc.key, tc.alg, iv, plain)
+		if err != nil {
+			t.Fatalf("%s EncryptAES: %v", tc.name, err)
+		}
+		if !bytes.Equal(iv, iv0) {
+			t.Errorf("%s EncryptAES mutated iv: %x", tc.name, iv)
+		}
+		pt, err := sess.DecryptAES(tc.key, tc.alg, iv, ct)
+		if err != nil {
+			t.Fatalf("%s DecryptAES: %v", tc.name, err)
+		}
+		if !bytes.Equal(pt, plain) {
+			t.Errorf("%s round trip mismatch: got %x want %x", tc.name, pt, plain)
+		}
+		if !bytes.Equal(iv, iv0) {
+			t.Errorf("%s DecryptAES mutated iv: %x", tc.name, iv)
+		}
+	}
+	// ECB 允许 iv==nil.
+	ct, err := sess.EncryptAES(key16, AlgAES128ECB, nil, plain[:16])
+	if err != nil || len(ct) != 16 {
+		t.Fatalf("AES128_ECB nil iv = %d, %v", len(ct), err)
+	}
+	if got, err := sess.EncryptAES(key16, AlgAES128ECB, nil, nil); err != nil || len(got) != 0 {
+		t.Errorf("EncryptAES(empty) = %x, %v; want empty, nil", got, err)
+	}
+	// 参数校验与错误路径.
+	if _, err := sess.EncryptAES(nil, AlgAES128ECB, iv0, plain); !errors.Is(err, gosdf.SDR_INARGERR) {
+		t.Errorf("EncryptAES(nil key) error = %v, want SDR_INARGERR", err)
+	}
+	if _, err := sess.EncryptAES(key16, gosdf.SM4_ECB, iv0, plain); !errors.Is(err, gosdf.SDR_ALGNOTSUPPORT) {
+		t.Errorf("EncryptAES(SM4_ECB) error = %v, want SDR_ALGNOTSUPPORT", err)
+	}
+	if _, err := sess.EncryptAES(key16, AlgAES128ECB, make([]byte, 15), plain); !errors.Is(err, gosdf.SDR_INARGERR) {
+		t.Errorf("EncryptAES(iv len 15) error = %v, want SDR_INARGERR", err)
+	}
+	if _, err := sess.EncryptAES(key16, AlgAES128ECB, iv0, make([]byte, 15)); !errors.Is(err, gosdf.SDR_INARGERR) {
+		t.Errorf("EncryptAES(data len 15) error = %v, want SDR_INARGERR", err)
+	}
+	var nilSess *Session
+	if _, err := nilSess.EncryptAES(key16, AlgAES128ECB, iv0, plain); !errors.Is(err, gosdf.SDR_INARGERR) {
+		t.Errorf("nil Session.EncryptAES error = %v, want SDR_INARGERR", err)
+	}
+	deadKey, err := sess.Gosdf().ImportKey([]byte("0123456789abcdef"))
+	if err != nil {
+		t.Fatalf("ImportKey(dead): %v", err)
+	}
+	if err := deadKey.Destroy(); err != nil {
+		t.Fatalf("Destroy: %v", err)
+	}
+	if _, err := sess.EncryptAES(deadKey, AlgAES128ECB, iv0, plain); !errors.Is(err, gosdf.SDR_KEYNOTEXIST) {
+		t.Errorf("EncryptAES(destroyed key) error = %v, want SDR_KEYNOTEXIST", err)
+	}
+
+	// KEK 包装封装:128/256 位会话密钥与厂商 AES 算法标识.
+	wrapped, k1, err := sess.GenerateKeyWithKEK(1, 256, AlgAES256ECB)
+	if err != nil {
+		t.Fatalf("GenerateKeyWithKEK: %v", err)
+	}
+	t.Cleanup(func() { k1.Destroy() })
+	k2, err := sess.ImportKeyWithKEK(1, AlgAES256ECB, wrapped)
+	if err != nil {
+		t.Fatalf("ImportKeyWithKEK: %v", err)
+	}
+	t.Cleanup(func() { k2.Destroy() })
+	c1, err1 := sess.EncryptAES(k1, AlgAES256ECB, iv0, plain)
+	c2, err2 := sess.EncryptAES(k2, AlgAES256ECB, iv0, plain)
+	if err1 != nil || err2 != nil || !bytes.Equal(c1, c2) {
+		t.Errorf("KEK wrapped keys differ: err=%v/%v ct=%x/%x", err1, err2, c1, c2)
+	}
+	var nilSess2 *Session
+	if _, _, err := nilSess2.GenerateKeyWithKEK(1, 128, AlgAES256ECB); !errors.Is(err, gosdf.SDR_INARGERR) {
+		t.Errorf("nil Session.GenerateKeyWithKEK error = %v, want SDR_INARGERR", err)
+	}
+	if _, err := nilSess2.ImportKeyWithKEK(1, AlgAES256ECB, wrapped); !errors.Is(err, gosdf.SDR_INARGERR) {
+		t.Errorf("nil Session.ImportKeyWithKEK error = %v, want SDR_INARGERR", err)
+	}
+}
+
 func TestCBCMAC(t *testing.T) {
 	d := openStub(t)
 	sess, err := d.NewSession()
